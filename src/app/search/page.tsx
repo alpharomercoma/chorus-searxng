@@ -11,6 +11,7 @@ import { ResultCard } from "@/components/result-card";
 import { SearchBar } from "@/components/search-bar";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { TimeRangeSelect } from "@/components/time-range-select";
+import { mintAnswerToken } from "@/lib/api-auth";
 import { APP_NAME } from "@/lib/brand";
 import { engineCredits } from "@/lib/format";
 import { searxngSearch } from "@/lib/searxng";
@@ -155,7 +156,9 @@ async function ResultsSection({
         </section>
       )}
 
-      {showAnswerPanel && <AnswerPanel query={q} sources={answerSources} />}
+      {showAnswerPanel && (
+        <AnswerPanel query={q} sources={answerSources} answerToken={mintAnswerToken(q)} />
+      )}
 
       {data.results.length === 0 ? (
         <EmptyState q={q} category={category} timeRange={timeRange} />

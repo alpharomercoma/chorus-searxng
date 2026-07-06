@@ -13,6 +13,8 @@ export interface AnswerSource {
 interface AnswerPanelProps {
   query: string;
   sources: AnswerSource[];
+  /** Server-minted HMAC token; null when the API runs open (no SEARCH_API_TOKEN). */
+  answerToken: string | null;
 }
 
 type AnswerStatus = "streaming" | "done" | "error";
@@ -21,7 +23,7 @@ type AnswerStatus = "streaming" | "done" | "error";
  * Streams an AI answer grounded in the page's search results. Renders
  * nothing on failure — the answer is a bonus, never a blocker.
  */
-export function AnswerPanel({ query, sources }: AnswerPanelProps) {
+export function AnswerPanel({ query, sources, answerToken }: AnswerPanelProps) {
   const [text, setText] = useState("");
   const [status, setStatus] = useState<AnswerStatus>("streaming");
 
@@ -35,7 +37,7 @@ export function AnswerPanel({ query, sources }: AnswerPanelProps) {
         const response = await fetch("/api/answer", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ query, results: sources }),
+          body: JSON.stringify({ query, results: sources, token: answerToken ?? undefined }),
           signal: controller.signal,
         });
         if (!response.ok || !response.body) throw new Error(`status ${response.status}`);

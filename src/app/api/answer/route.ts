@@ -1,6 +1,6 @@
 import { streamText } from "ai";
 
-import { isSameOriginOrBearer } from "@/lib/api-auth";
+import { hasValidAnswerToken, hasValidBearer } from "@/lib/api-auth";
 import { searxngSearch } from "@/lib/searxng";
 
 export const maxDuration = 60;
@@ -16,24 +16,29 @@ interface AnswerSource {
 /**
  * Streams an AI-synthesized answer grounded in SearXNG results.
  *
- * POST /api/answer { query: string, results?: {title,url,snippet}[] }
+ * POST /api/answer { query: string, token?: string, results?: {title,url,snippet}[] }
  * Response: text/plain stream with [n] citations into the source list.
+ *
+ * Auth (only when SEARCH_API_TOKEN is set): a bearer header for external
+ * agents, or the short-lived HMAC `token` the results page mints for the
+ * browser answer panel.
  *
  * Uses the AI Gateway default provider: OIDC auth on Vercel deployments,
  * AI_GATEWAY_API_KEY locally.
  */
 export async function POST(request: Request) {
-  if (!isSameOriginOrBearer(request)) {
-    return Response.json({ error: "unauthorized" }, { status: 401 });
-  }
-
   const body = (await request.json().catch(() => null)) as {
     query?: unknown;
+    token?: unknown;
     results?: unknown;
   } | null;
   const query = typeof body?.query === "string" ? body.query.trim() : "";
   if (!query) {
     return Response.json({ error: "missing query" }, { status: 400 });
+  }
+
+  if (!hasValidBearer(request) && !hasValidAnswerToken(query, body?.token)) {
+    return Response.json({ error: "unauthorized" }, { status: 401 });
   }
 
   let sources: AnswerSource[] = Array.isArray(body?.results)

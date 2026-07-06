@@ -109,13 +109,28 @@ function asString(value: unknown): string | null {
   return typeof value === "string" && value.length > 0 ? value : null;
 }
 
+/**
+ * Engine results are untrusted input: only allow http(s) URLs so a hostile
+ * engine can't inject javascript:/data: hrefs into the UI.
+ */
+function asHttpUrl(value: unknown): string | null {
+  const str = asString(value);
+  if (!str) return null;
+  try {
+    const protocol = new URL(str).protocol;
+    return protocol === "http:" || protocol === "https:" ? str : null;
+  } catch {
+    return null;
+  }
+}
+
 function normalizeResults(value: unknown): SearchResult[] {
   if (!Array.isArray(value)) return [];
   const results: SearchResult[] = [];
   for (const item of value) {
     if (typeof item !== "object" || item === null) continue;
     const raw = item as Record<string, unknown>;
-    const url = asString(raw.url);
+    const url = asHttpUrl(raw.url);
     if (!url) continue;
     const engines = Array.isArray(raw.engines)
       ? raw.engines.filter((e): e is string => typeof e === "string")
@@ -127,8 +142,8 @@ function normalizeResults(value: unknown): SearchResult[] {
       snippet: asString(raw.content),
       engines: engines.length > 0 ? engines : engine ? [engine] : [],
       publishedDate: asString(raw.publishedDate),
-      thumbnail: asString(raw.thumbnail) ?? asString(raw.img_src),
-      imgSrc: asString(raw.img_src),
+      thumbnail: asHttpUrl(raw.thumbnail) ?? asHttpUrl(raw.img_src),
+      imgSrc: asHttpUrl(raw.img_src),
       score: typeof raw.score === "number" ? raw.score : null,
       category: asString(raw.category),
     });
@@ -147,7 +162,7 @@ function normalizeAnswers(value: unknown): SearchAnswer[] {
       const raw = item as Record<string, unknown>;
       const answer = asString(raw.answer);
       if (answer) {
-        answers.push({ answer, url: asString(raw.url), engine: asString(raw.engine) });
+        answers.push({ answer, url: asHttpUrl(raw.url), engine: asString(raw.engine) });
       }
     }
   }
@@ -164,14 +179,14 @@ function normalizeInfoboxes(value: unknown): Infobox[] {
       ? raw.urls.flatMap((u) => {
           if (typeof u !== "object" || u === null) return [];
           const link = u as Record<string, unknown>;
-          const url = asString(link.url);
+          const url = asHttpUrl(link.url);
           return url ? [{ title: asString(link.title) ?? url, url }] : [];
         })
       : [];
     infoboxes.push({
       title: asString(raw.infobox),
       content: asString(raw.content),
-      imgSrc: asString(raw.img_src),
+      imgSrc: asHttpUrl(raw.img_src),
       urls,
     });
   }

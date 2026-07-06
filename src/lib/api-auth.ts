@@ -1,6 +1,6 @@
 import "server-only";
 
-import { timingSafeEqual } from "node:crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
 
 /**
  * Bearer-token gate for the agent-facing API. When SEARCH_API_TOKEN is unset
@@ -16,13 +16,35 @@ export function hasValidBearer(request: Request): boolean {
   return provided.length === expected.length && timingSafeEqual(provided, expected);
 }
 
+const ANSWER_TOKEN_TTL_MS = 10 * 60_000;
+
 /**
- * Auth for /api/answer: same-origin browser requests (the answer panel) pass
- * without a token; external callers need the bearer. Blocks drive-by use of
- * the AI Gateway budget while keeping the UI tokenless.
+ * Short-lived HMAC token letting the browser answer panel call /api/answer
+ * without shipping SEARCH_API_TOKEN to the client. Minted server-side on
+ * each results-page render, bound to the query and an expiry. Header-based
+ * checks (Origin, Sec-Fetch-Site) are spoofable by non-browser clients, so
+ * they are deliberately not used here.
  */
-export function isSameOriginOrBearer(request: Request): boolean {
-  if (request.headers.get("sec-fetch-site") === "same-origin") return true;
-  if (!process.env.SEARCH_API_TOKEN) return true;
-  return hasValidBearer(request);
+export function mintAnswerToken(query: string): string | null {
+  const secret = process.env.SEARCH_API_TOKEN;
+  if (!secret) return null;
+  const expires = Date.now() + ANSWER_TOKEN_TTL_MS;
+  return `${expires}.${signAnswerToken(secret, query, expires)}`;
+}
+
+/** Accepts anything when SEARCH_API_TOKEN is unset — the API is open then. */
+export function hasValidAnswerToken(query: string, token: unknown): boolean {
+  const secret = process.env.SEARCH_API_TOKEN;
+  if (!secret) return true;
+  if (typeof token !== "string") return false;
+  const [rawExpires, signature] = token.split(".");
+  const expires = Number.parseInt(rawExpires ?? "", 10);
+  if (!Number.isFinite(expires) || expires < Date.now() || !signature) return false;
+  const expected = Buffer.from(signAnswerToken(secret, query, expires));
+  const provided = Buffer.from(signature);
+  return provided.length === expected.length && timingSafeEqual(provided, expected);
+}
+
+function signAnswerToken(secret: string, query: string, expires: number): string {
+  return createHmac("sha256", secret).update(`answer\n${expires}\n${query}`).digest("hex");
 }
