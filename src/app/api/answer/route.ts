@@ -1,0 +1,87 @@
+import { streamText } from "ai";
+
+import { isSameOriginOrBearer } from "@/lib/api-auth";
+import { searxngSearch } from "@/lib/searxng";
+
+export const maxDuration = 60;
+
+const MAX_SOURCES = 8;
+
+interface AnswerSource {
+  title: string;
+  url: string;
+  snippet: string | null;
+}
+
+/**
+ * Streams an AI-synthesized answer grounded in SearXNG results.
+ *
+ * POST /api/answer { query: string, results?: {title,url,snippet}[] }
+ * Response: text/plain stream with [n] citations into the source list.
+ *
+ * Uses the AI Gateway default provider: OIDC auth on Vercel deployments,
+ * AI_GATEWAY_API_KEY locally.
+ */
+export async function POST(request: Request) {
+  if (!isSameOriginOrBearer(request)) {
+    return Response.json({ error: "unauthorized" }, { status: 401 });
+  }
+
+  const body = (await request.json().catch(() => null)) as {
+    query?: unknown;
+    results?: unknown;
+  } | null;
+  const query = typeof body?.query === "string" ? body.query.trim() : "";
+  if (!query) {
+    return Response.json({ error: "missing query" }, { status: 400 });
+  }
+
+  let sources: AnswerSource[] = Array.isArray(body?.results)
+    ? body.results
+        .filter(
+          (r): r is { title?: unknown; url?: unknown; snippet?: unknown } =>
+            typeof r === "object" && r !== null,
+        )
+        .flatMap((r) =>
+          typeof r.url === "string"
+            ? [
+                {
+                  title: typeof r.title === "string" ? r.title : r.url,
+                  url: r.url,
+                  snippet: typeof r.snippet === "string" ? r.snippet : null,
+                },
+              ]
+            : [],
+        )
+        .slice(0, MAX_SOURCES)
+    : [];
+
+  if (sources.length === 0) {
+    try {
+      const search = await searxngSearch({ q: query });
+      sources = search.results.slice(0, MAX_SOURCES);
+    } catch {
+      return Response.json({ error: "no sources available" }, { status: 502 });
+    }
+  }
+  if (sources.length === 0) {
+    return Response.json({ error: "no sources available" }, { status: 404 });
+  }
+
+  const sourceBlock = sources
+    .map((s, i) => `[${i + 1}] ${s.title} (${s.url})\n${s.snippet ?? ""}`)
+    .join("\n\n");
+
+  const result = streamText({
+    model: process.env.ANSWER_MODEL ?? "anthropic/claude-sonnet-4.5",
+    system:
+      "You answer search queries using ONLY the numbered sources provided. " +
+      "Be concise: a short paragraph, or a tight list when the question calls for one. " +
+      "Cite sources inline as [n] after the claims they support. " +
+      "If the sources are insufficient to answer, say so plainly. " +
+      "Plain text only — no markdown headings.",
+    prompt: `Question: ${query}\n\nSources:\n${sourceBlock}`,
+  });
+
+  return result.toTextStreamResponse();
+}
