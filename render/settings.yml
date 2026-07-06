@@ -1,0 +1,19 @@
+use_default_settings: true
+
+general:
+  instance_name: "SearXNG"
+  debug: false
+
+server:
+  # secret comes from the SEARXNG_SECRET env var (Render env var)
+  limiter: false          # server-to-server calls from Vercel must not be rate-limited
+  public_instance: false  # keeps botdetection features off
+  image_proxy: false
+  method: "GET"
+
+search:
+  safe_search: 0
+  autocomplete: ""
+  formats:
+    - html
+    - json                # required: without this, format=json returns 403
