@@ -105,6 +105,8 @@ export function AnswerPanel({ query, sources, answerToken }: AnswerPanelProps) {
 
 /** Turns [n] citation markers into anchors pointing at the result cards. */
 function renderWithCitations(text: string, sourceCount: number): ReactNode[] {
+  // Models occasionally emit **bold** despite the plain-text instruction.
+  text = text.replace(/\*\*/g, "");
   return text.split(/\[(\d+)\]/g).map((part, index) => {
     if (index % 2 === 0) return part;
     const n = Number.parseInt(part, 10);

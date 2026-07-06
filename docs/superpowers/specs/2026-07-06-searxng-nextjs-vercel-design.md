@@ -108,3 +108,23 @@ Alternative: Vercel MCP `deploy_to_vercel`. Optional `vercel.json` cron (`0 */12
 - `searxng/searxng:latest` is a rolling tag; pin a dated tag if it ever breaks.
 - `result.toTextStreamResponse()` in ai@6: high confidence, one-line fallback included.
 - Per brainstorming skill: after approval, copy this plan into `docs/superpowers/specs/2026-07-06-searxng-nextjs-vercel-design.md` in the repo and commit it as the spec of record.
+
+---
+
+## Post-implementation amendments (2026-07-06)
+
+1. **Backend moved from HF Space to Render.** The HF Docker Space built and
+   served authenticated JSON correctly, but HF auto-flagged it as abusive
+   and paused it (platform-wide SearXNG crackdown). The backend now runs as
+   a Render free-tier image-backed service `chorus-sxng-8387ba.onrender.com`
+   (official image + settings.yml Secret File + SEARXNG_SETTINGS_PATH).
+   See `render/README.md`. `space/` retained pending appeal.
+2. **HF_TOKEN dropped** from Vercel env (Render instance is public;
+   protection = random name suffix + token-gated app API, per the approved
+   public-fallback tradeoff).
+3. **/api/answer auth upgraded** from Sec-Fetch-Site (spoofable) to a
+   short-lived server-minted HMAC token bound to the query; URL schemes from
+   engines validated to http(s) in the normalizer (security review findings).
+4. **ANSWER_MODEL defaults to anthropic/claude-haiku-4.5** — the Gateway
+   free tier restricts Sonnet/Opus; Haiku is available and faster for
+   streaming. Override via env after topping up credits if desired.

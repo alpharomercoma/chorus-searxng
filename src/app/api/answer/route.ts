@@ -78,13 +78,16 @@ export async function POST(request: Request) {
     .join("\n\n");
 
   const result = streamText({
-    model: process.env.ANSWER_MODEL ?? "anthropic/claude-sonnet-4.5",
+    // Haiku is fast for streaming answers and available on the Gateway free
+    // tier (Sonnet/Opus require purchased credits).
+    model: process.env.ANSWER_MODEL ?? "anthropic/claude-haiku-4.5",
     system:
       "You answer search queries using ONLY the numbered sources provided. " +
       "Be concise: a short paragraph, or a tight list when the question calls for one. " +
       "Cite sources inline as [n] after the claims they support. " +
       "If the sources are insufficient to answer, say so plainly. " +
-      "Plain text only — no markdown headings.",
+      "Write plain sentences only: no markdown of any kind — no **bold**, " +
+      "no headings, no bullet markers.",
     prompt: `Question: ${query}\n\nSources:\n${sourceBlock}`,
   });
 
